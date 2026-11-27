@@ -1110,9 +1110,25 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
                               }
                               handleSubSearch(slot, e.target.value);
                             }}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') e.preventDefault();
+                            }}
                             style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--text-primary)', fontSize: '0.85rem' }}
                           />
                           {isSearchingThisSlot && subSearch.loading && <div className="spinner" style={{ width: '12px', height: '12px', borderWidth: '2px' }} />}
+                          {isSearchingThisSlot && subSearch.query && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSubSearch(prev => ({ ...prev, query: '', results: [], loading: false }));
+                                setSubDropdownPos(null);
+                              }}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '0 2px', fontSize: '0.8rem', lineHeight: 1 }}
+                              title="Clear search"
+                            >
+                              ✕
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1180,9 +1196,51 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
     }
   };
 
+  // Check if user has typed a substitute name for an absent slot without selecting from dropdown
+  const getUnconfirmedSubSlot = () => {
+    if (!subSearch.query || !subSearch.query.trim() || !subSearch.slot || !subSearch.teamNum) return null;
+    const pending = subSearch.teamNum === 1 ? pendingOverrides1 : pendingOverrides2;
+    const ov = pending[subSearch.slot];
+    if (ov && !ov.subPlayerId) {
+      return { teamNum: subSearch.teamNum, slot: subSearch.slot };
+    }
+    return null;
+  };
+
   /** Unified save for both teams — called by modal's Save button. */
   const handleSaveAllAvailability = async () => {
     setModalSaveError('');
+
+    // 1. Validate that typed input cannot be saved without a selected player
+    const unconfirmedSubSlot = getUnconfirmedSubSlot();
+    if (unconfirmedSubSlot) {
+      setModalSaveError(`You have typed a name for Slot ${unconfirmedSubSlot.slot} without selecting a player from the dropdown. Please select a registered player or clear the search to play short.`);
+      return;
+    }
+
+    // 2. Play Short confirmation prompt — only for 4-member teams (not for 3-member teams)
+    if (team1Id && teamPlayers1.length === 4) {
+      const emptySubsT1 = Object.values(pendingOverrides1).filter(o => !o.subPlayerId);
+      for (const ov of emptySubsT1) {
+        const pName = ov.absentPlayerName || 'the absent player';
+        const confirmed = window.confirm(`You have not selected a substitute for ${pName}. Do you want to proceed playing short with 3 players?`);
+        if (!confirmed) {
+          return;
+        }
+      }
+    }
+
+    if (team2Id && teamPlayers2.length === 4) {
+      const emptySubsT2 = Object.values(pendingOverrides2).filter(o => !o.subPlayerId);
+      for (const ov of emptySubsT2) {
+        const pName = ov.absentPlayerName || 'the absent player';
+        const confirmed = window.confirm(`You have not selected a substitute for ${pName}. Do you want to proceed playing short with 3 players?`);
+        if (!confirmed) {
+          return;
+        }
+      }
+    }
+
     setSavingOverride('all');
     try {
       if (team1Id && teamPlayers1.length > 0) {
@@ -1209,9 +1267,14 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
   /** Renders the full availability modal — both teams side by side. */
   const renderAvailabilityModal = () => {
     if (!showAvailabilityModal) return null;
+    const unconfirmedSubSlot = getUnconfirmedSubSlot();
+    const hasUnselectedSubText = !!unconfirmedSubSlot;
+
     const bothBelowMin =
       (teamPlayers1.length > 0 && (teamPlayers1.length - Object.values(pendingOverrides1).filter(o => !o.subPlayerId).length) < 3) ||
       (teamPlayers2.length > 0 && (teamPlayers2.length - Object.values(pendingOverrides2).filter(o => !o.subPlayerId).length) < 3);
+
+    const isSaveDisabled = bothBelowMin || hasUnselectedSubText || savingOverride === 'all';
 
     return (
       <div
@@ -1252,6 +1315,14 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
             {team2Id && renderAvailabilityPanel(2, teamPlayers2, team2Overrides, pendingOverrides2, setPendingOverrides2, team2Id, playerOrder2, setPlayerOrder2)}
           </div>
 
+          {/* Warning: Typed name without selecting from dropdown */}
+          {hasUnselectedSubText && (
+            <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '0.75rem 1rem', fontSize: '0.875rem', color: '#f87171', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>⚠️</span>
+              <span>You have typed a name for Slot {unconfirmedSubSlot.slot} without selecting a player from the dropdown. Please select a registered player or clear the search to play short.</span>
+            </div>
+          )}
+
           {/* Error */}
           {modalSaveError && (
             <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '0.75rem 1rem', fontSize: '0.875rem', color: '#f87171' }}>
@@ -1272,13 +1343,13 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
             <button
               type="button"
               onClick={handleSaveAllAvailability}
-              disabled={bothBelowMin || savingOverride === 'all'}
+              disabled={isSaveDisabled}
               style={{
                 flex: 1, padding: '0.7rem 1rem', borderRadius: '12px', fontWeight: '700', fontSize: '0.95rem',
-                cursor: (bothBelowMin || savingOverride === 'all') ? 'not-allowed' : 'pointer',
-                background: bothBelowMin ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg, rgba(251,191,36,0.25), rgba(251,191,36,0.12))',
-                color: bothBelowMin ? 'var(--text-secondary)' : '#fbbf24',
-                border: `1px solid ${bothBelowMin ? 'rgba(255,255,255,0.08)' : 'rgba(251,191,36,0.4)'}`,
+                cursor: isSaveDisabled ? 'not-allowed' : 'pointer',
+                background: (bothBelowMin || hasUnselectedSubText) ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg, rgba(251,191,36,0.25), rgba(251,191,36,0.12))',
+                color: (bothBelowMin || hasUnselectedSubText) ? 'var(--text-secondary)' : '#fbbf24',
+                border: `1px solid ${(bothBelowMin || hasUnselectedSubText) ? 'rgba(255,255,255,0.08)' : 'rgba(251,191,36,0.4)'}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
                 opacity: savingOverride === 'all' ? 0.7 : 1,
               }}
@@ -2160,7 +2231,7 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
         The overlay is position:fixed inset:0 with no overflow, so position:absolute
         children are not clipped. Coordinates from getBoundingClientRect() are
         viewport-relative; since the overlay is inset:0, they equal overlay-relative coords. */}
-    {subDropdownPos && subSearch.results.length > 0 && modalOverlayRef.current && createPortal(
+    {subDropdownPos && subSearch.query && subSearch.query.trim().length >= 2 && !subSearch.loading && modalOverlayRef.current && createPortal(
       <div
         style={{
           position: 'absolute',
@@ -2175,33 +2246,39 @@ export default function AddResult({ tournamentId, user, guestSession, onNavigate
           overflow: 'hidden',
         }}
       >
-        {subSearch.results.map(p => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => {
-              const slot = subSearch.slot;
-              const setter = subSearch.teamNum === 1 ? setPendingOverrides1 : setPendingOverrides2;
-              setter(prev => ({
-                ...prev,
-                [slot]: {
-                  ...prev[slot],
-                  subPlayerId: p.id,
-                  subPlayerName: `${p.firstName} ${p.lastName}`,
-                  subPlayerSkillLevel: p.skillLevel || '',
-                }
-              }));
-              setSubSearch({ teamNum: null, slot: null, query: '', results: [], loading: false });
-              setSubDropdownPos(null);
-            }}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '0.6rem 0.9rem', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '0.875rem', textAlign: 'left' }}
-            onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'none'}
-          >
-            <span style={{ flex: 1 }}>{p.firstName} {p.lastName}</span>
-            {p.skillLevel && <span style={{ fontSize: '0.75rem', color: 'var(--primary)', background: 'rgba(59,130,246,0.12)', padding: '1px 7px', borderRadius: '10px' }}>{p.skillLevel}</span>}
-          </button>
-        ))}
+        {subSearch.results.length > 0 ? (
+          subSearch.results.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                const slot = subSearch.slot;
+                const setter = subSearch.teamNum === 1 ? setPendingOverrides1 : setPendingOverrides2;
+                setter(prev => ({
+                  ...prev,
+                  [slot]: {
+                    ...prev[slot],
+                    subPlayerId: p.id,
+                    subPlayerName: `${p.firstName} ${p.lastName}`,
+                    subPlayerSkillLevel: p.skillLevel || '',
+                  }
+                }));
+                setSubSearch({ teamNum: null, slot: null, query: '', results: [], loading: false });
+                setSubDropdownPos(null);
+              }}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '0.6rem 0.9rem', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '0.875rem', textAlign: 'left' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'none'}
+            >
+              <span style={{ flex: 1 }}>{p.firstName} {p.lastName}</span>
+              {p.skillLevel && <span style={{ fontSize: '0.75rem', color: 'var(--primary)', background: 'rgba(59,130,246,0.12)', padding: '1px 7px', borderRadius: '10px' }}>{p.skillLevel}</span>}
+            </button>
+          ))
+        ) : (
+          <div style={{ padding: '0.75rem 0.9rem', fontSize: '0.8rem', color: '#f87171', lineHeight: '1.4', background: 'rgba(239, 68, 68, 0.08)' }}>
+            No registered player found. Substitutes must be registered players in the system before they can be selected.
+          </div>
+        )}
       </div>,
       modalOverlayRef.current
     )}

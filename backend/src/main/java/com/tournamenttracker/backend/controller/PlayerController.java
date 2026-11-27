@@ -57,8 +57,7 @@ public class PlayerController {
             return ResponseEntity.ok(java.util.Collections.emptyList());
         }
         String trimmed = q.trim();
-        List<Player> results = playerRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(trimmed, trimmed);
+        List<Player> results = playerRepository.searchByName(trimmed);
         // Limit to top 10 and return needed fields for autofill & filtering
         List<Map<String, Object>> response = results.stream()
                 .limit(10)
