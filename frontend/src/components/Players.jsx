@@ -386,29 +386,34 @@ export default function Players({ tournamentId, user, onNavigate }) {
     if (firstDiv) fetchGroupsForDivision(firstDiv.id);
   };
 
-  const enterAddDoublesMode = () => {
-    const doublesDivisions = divisions.filter(d => d.divisionType === 'Doubles');
-    const firstDiv = doublesDivisions.length > 0 ? doublesDivisions[0] : null;
-
-    setDivisionId(firstDiv ? firstDiv.id.toString() : '');
-    setGroupId('');
-    setGroupsForDivision([]);
+  const enterAddDoublesMode = (preserveSelection = false) => {
+    const keepSelection = preserveSelection === true && !!divisionId;
+    if (!keepSelection) {
+      const doublesDivisions = divisions.filter(d => d.divisionType === 'Doubles');
+      const firstDiv = doublesDivisions.length > 0 ? doublesDivisions[0] : null;
+      setDivisionId(firstDiv ? firstDiv.id.toString() : '');
+      setGroupId('');
+      setGroupsForDivision([]);
+      if (firstDiv) fetchGroupsForDivision(firstDiv.id);
+    }
     setTeamName('');
     setP1FirstName(''); setP1LastName(''); setP1Email(''); setP1Phone(''); setP1Gender(''); setP1Age(''); setP1SkillLevel('3.0'); setP1SearchQuery(''); setP1SearchResults([]);
     setP2FirstName(''); setP2LastName(''); setP2Email(''); setP2Phone(''); setP2Gender(''); setP2Age(''); setP2SkillLevel('3.0'); setP2SearchQuery(''); setP2SearchResults([]);
     setValidationErrors({});
     setFormError('');
     setSubView('add-doubles');
-    if (firstDiv) fetchGroupsForDivision(firstDiv.id);
   };
 
-  const enterAddGenericMode = () => {
-    const teamDivisions = divisions.filter(d => d.divisionType === 'Team');
-    const firstDiv = teamDivisions.length > 0 ? teamDivisions[0] : null;
-
-    setDivisionId(firstDiv ? firstDiv.id.toString() : '');
-    setGroupId('');
-    setGroupsForDivision([]);
+  const enterAddGenericMode = (preserveSelection = false) => {
+    const keepSelection = preserveSelection === true && !!divisionId;
+    if (!keepSelection) {
+      const teamDivisions = divisions.filter(d => d.divisionType === 'Team');
+      const firstDiv = teamDivisions.length > 0 ? teamDivisions[0] : null;
+      setDivisionId(firstDiv ? firstDiv.id.toString() : '');
+      setGroupId('');
+      setGroupsForDivision([]);
+      if (firstDiv) fetchGroupsForDivision(firstDiv.id);
+    }
     setGenericTeamName('');
     setG1FirstName(''); setG1LastName(''); setG1Email(''); setG1Phone(''); setG1Gender(''); setG1Age(''); setG1SkillLevel('3.0'); setG1SearchQuery(''); setG1SearchResults([]);
     setG2FirstName(''); setG2LastName(''); setG2Email(''); setG2Phone(''); setG2Gender(''); setG2Age(''); setG2SkillLevel('3.0'); setG2SearchQuery(''); setG2SearchResults([]);
@@ -417,7 +422,6 @@ export default function Players({ tournamentId, user, onNavigate }) {
     setValidationErrors({});
     setFormError('');
     setSubView('add-generic');
-    if (firstDiv) fetchGroupsForDivision(firstDiv.id);
   };
 
   const selectSinglesPlayer = (player) => {
@@ -1820,7 +1824,7 @@ export default function Players({ tournamentId, user, onNavigate }) {
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <button
-                    onClick={() => { setTeamCreatedSuccess(false); enterAddDoublesMode(); }}
+                    onClick={() => { setTeamCreatedSuccess(false); enterAddDoublesMode(true); }}
                     style={{
                       padding: '0.75rem 1.5rem', borderRadius: '12px', border: 'none',
                       background: 'var(--primary)', color: '#fff',
@@ -2310,7 +2314,7 @@ export default function Players({ tournamentId, user, onNavigate }) {
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <button
-                    onClick={() => { setTeamCreatedSuccess(false); enterAddGenericMode(); }}
+                    onClick={() => { setTeamCreatedSuccess(false); enterAddGenericMode(true); }}
                     style={{
                       padding: '0.75rem 1.5rem', borderRadius: '12px', border: 'none',
                       background: 'var(--primary)', color: '#fff',
